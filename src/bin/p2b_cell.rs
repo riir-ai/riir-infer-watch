@@ -105,6 +105,8 @@ fn main() {
             oracle_w_by_id.insert(e, oracle_w[k]);
         }
         let sum: f32 = our_top8.iter().map(|&e| probs[e]).sum();
+        // the oracle's clamp literal, verbatim from llama-graph.cpp
+        #[allow(clippy::excessive_precision)]
         let denom = sum.max(6.103_515_625e-5);
         let mut our_w_by_id = BTreeMap::new();
         for &e in &our_top8 {
@@ -203,22 +205,22 @@ fn main() {
         for &e in &ids {
             let w = our_w_by_id.get(&e).copied().unwrap_or(0.0);
             // PRIMARY: out rows vs raw x / raw act
-            for f in 0..n_ff {
+            for (f, a_slot) in act.iter_mut().enumerate() {
                 let g = dot_row_bf16(&out_gu, e * 1024 + f, n_full, &x);
                 let u = dot_row_bf16(&out_gu, e * 1024 + n_ff + f, n_full, &x);
-                act[f] = silu(g) * u;
+                *a_slot = silu(g) * u;
             }
-            for o in 0..2048 {
-                y[o] = dot_row_bf16(&out_dn, e * 2048 + o, din, &act);
+            for (o, y_slot) in y.iter_mut().enumerate() {
+                *y_slot = dot_row_bf16(&out_dn, e * 2048 + o, din, &act);
             }
             for (dst_v, &yv) in moe.iter_mut().zip(y.iter()) {
                 *dst_v += w * yv;
             }
             // LEG-4: wpre rows vs H·x / H·act
-            for f in 0..n_ff {
+            for (f, a_slot) in act_h.iter_mut().enumerate() {
                 let g = dot_row_w(&wpre_gu, e * 1024 + f, n_full, &hx, None);
                 let u = dot_row_w(&wpre_gu, e * 1024 + n_ff + f, n_full, &hx, None);
-                act_h[f] = silu(g) * u;
+                *a_slot = silu(g) * u;
             }
             let mut ha = act_h.clone();
             for slab in ha.as_chunks_mut::<512>().0 {
@@ -227,8 +229,8 @@ fn main() {
             for v in ha.iter_mut() {
                 *v *= rs;
             }
-            for o in 0..2048 {
-                y[o] = dot_row_w(&wpre_dn, e * 2048 + o, din, &ha, None);
+            for (o, y_slot) in y.iter_mut().enumerate() {
+                *y_slot = dot_row_w(&wpre_dn, e * 2048 + o, din, &ha, None);
             }
             for (dst_v, &yv) in moe_l4.iter_mut().zip(y.iter()) {
                 *dst_v += w * yv;
@@ -238,13 +240,13 @@ fn main() {
             for (leg_dst, strip) in [(&mut moe_l1, true), (&mut moe_l2, false)] {
                 let sg: Option<&[f32]> = if strip { Some(&signs2048[..]) } else { None };
                 let sgd: Option<&[f32]> = if strip { Some(&signs512[..]) } else { None };
-                for f in 0..n_ff {
+                for (f, a_slot) in act.iter_mut().enumerate() {
                     let g = dot_row_w(&wpre_gu, e * 1024 + f, n_full, &x, sg);
                     let u = dot_row_w(&wpre_gu, e * 1024 + n_ff + f, n_full, &x, sg);
-                    act[f] = silu(g) * u;
+                    *a_slot = silu(g) * u;
                 }
-                for o in 0..2048 {
-                    y[o] = dot_row_w(&wpre_dn, e * 2048 + o, din, &act, sgd);
+                for (o, y_slot) in y.iter_mut().enumerate() {
+                    *y_slot = dot_row_w(&wpre_dn, e * 2048 + o, din, &act, sgd);
                 }
                 for (dst_v, &yv) in leg_dst.iter_mut().zip(y.iter()) {
                     *dst_v += w * yv;
@@ -262,8 +264,8 @@ fn main() {
                 u[f] = uv;
                 sw[f] = silu(gv) * uv;
             }
-            for o in 0..2048 {
-                d[o] = dot_row_bf16(&out_dn, e * 2048 + o, din, &sw);
+            for (o, d_slot) in d.iter_mut().enumerate() {
+                *d_slot = dot_row_bf16(&out_dn, e * 2048 + o, din, &sw);
             }
             gate_by_id.insert(e, g);
             up_by_id.insert(e, u);
@@ -355,18 +357,18 @@ fn main() {
         let mut sh = vec![0f32; 2048];
         {
             let mut act = vec![0f32; 512];
-            for f in 0..512 {
+            for (f, a_slot) in act.iter_mut().enumerate() {
                 let g = dot_row_bf16(&g_bits, f, 2048, &x);
                 let u = dot_row_bf16(&u_bits, f, 2048, &x);
-                act[f] = silu(g) * u;
+                *a_slot = silu(g) * u;
             }
-            for o in 0..2048 {
+            for (o, sh_slot) in sh.iter_mut().enumerate() {
                 let row = o * 512;
                 let mut acc = 0f32;
                 for k in 0..512 {
                     acc += bf16_f32(d_bits[row + k]) * act[k];
                 }
-                sh[o] = acc;
+                *sh_slot = acc;
             }
         }
         let oracle_sh = manifest.f32(&format!("ffn_shexp-{il}"));
@@ -569,7 +571,7 @@ fn report(
     band_rho: f64,
 ) {
     let (rel_rms, rho, max_abs) = metrics(ours, oracle);
-    let ok = rel_rms <= band_rms && !(rho < band_rho);
+    let ok = rel_rms <= band_rms && rho >= band_rho;
     if !ok {
         *failures += 1;
     }
@@ -590,16 +592,13 @@ fn report_diag(name: &str, ours: &[f32], oracle: &[f32]) {
 
 fn raw_to_f32(dt: &Dtype, buf: &[u8]) -> Vec<f32> {
     match dt {
-        Dtype::Bf16 => buf
-            .chunks_exact(2)
+        Dtype::Bf16 => buf.as_chunks::<2>().0.iter()
             .map(|c| bf16_f32(u16::from_le_bytes([c[0], c[1]])))
             .collect(),
-        Dtype::F16 => buf
-            .chunks_exact(2)
+        Dtype::F16 => buf.as_chunks::<2>().0.iter()
             .map(|c| f16_f32(u16::from_le_bytes([c[0], c[1]])))
             .collect(),
-        Dtype::F32 => buf
-            .chunks_exact(4)
+        Dtype::F32 => buf.as_chunks::<4>().0.iter()
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .collect(),
         other => panic!("unexpected raw dtype {other:?}"),
@@ -634,8 +633,7 @@ impl Manifest {
             .unwrap_or_else(|| panic!("manifest missing {name}"));
         assert_eq!(ext, "f32", "{name}");
         let bytes = std::fs::read(file).unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
-        bytes
-            .chunks_exact(4)
+        bytes.as_chunks::<4>().0.iter()
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .collect()
     }
@@ -647,8 +645,7 @@ impl Manifest {
             .unwrap_or_else(|| panic!("manifest missing {name}"));
         assert_eq!(ext, "i32", "{name}");
         let bytes = std::fs::read(file).unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
-        bytes
-            .chunks_exact(4)
+        bytes.as_chunks::<4>().0.iter()
             .map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .collect()
     }

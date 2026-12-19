@@ -86,14 +86,6 @@ fn main() {
     let signs2048: Vec<f32> = packs[0].spec.signs.get(&2048).expect("signs2048").clone();
     let signs512: Vec<f32> = packs[0].spec.signs.get(&512).expect("signs512").clone();
 
-    // synthetic deterministic activation + its per-layer LEG-4 transform
-    let x: Vec<f32> = (0..N_EMBD)
-        .map(|_| {
-            let v = (rng() >> 40) as i64;
-            (v - (1 << 11)) as f32 / (1 << 11) as f32
-        })
-        .collect();
-
     // lookup shard files (pack_dir/lookup/*.tern), sorted; rotated per step
     let lookup_dir = Path::new(&pack_dir).join("lookup");
     let mut shards: Vec<PathBuf> = std::fs::read_dir(&lookup_dir)
@@ -489,8 +481,8 @@ fn lookup_window(shard: &Path, row0: usize) -> u64 {
             let d = tern_digit(&buf, d0 + c);
             acc_bits = bf16_bits(d as f32 * sc); // last write wins; decode work is the point
         }
+        let _ = acc_bits;
         touched += (span + 2) as u64;
-        drop(acc_bits);
     }
     touched
 }
@@ -519,7 +511,7 @@ fn selfcheck(pack: &mut PackOpen, pack_dir: &str) {
     let lay_gu = pack.expert_row_layout(gu).expect("lay gu");
     let lay_dn = pack.expert_row_layout(dn).expect("lay dn");
     let levels = pack.spec.levels;
-    let mut rows_gu = [0usize, 1, 100_000, GU_ROWS_PE * 3 + 7, 262_143];
+    let rows_gu = [0usize, 1, 100_000, GU_ROWS_PE * 3 + 7, 262_143];
     for &r in rows_gu.iter() {
         let mut t = Vec::new();
         let mut ra = Vec::new();

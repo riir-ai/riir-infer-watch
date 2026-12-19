@@ -920,6 +920,7 @@ impl SpanRead {
 /// per layer, never per row. Bit-identical to the wpre half of
 /// [`decode_row_w`] (same expressions, same order); `d0` is the row's element
 /// offset inside `trits[0]` (rows are not byte-aligned: n/5 is fractional).
+#[allow(clippy::too_many_arguments)]
 pub fn decode_row_wpre_fast(
     trits: &[u8],
     d0: usize,
