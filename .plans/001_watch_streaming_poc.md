@@ -151,7 +151,11 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       when the rank-8/9 logit gap exceeds the band — the router is raw BF16,
       near-ties will flip), pup matmul + shared expert vs the band; C carries
       the tighter f32 band; every record labels which band belongs to which
-      oracle.
+      oracle; NUMERIC thresholds are pinned in the bench record AT CELL START
+      — A's derived from the patch's ACTUAL vec_dot activation type read from
+      the built source (row-scaled), C's an f32 accumulation bound (verdict
+      `b281dca0` r2 AGREE non-blocking note — register the number before you
+      adjudicate, the PIN-2 rule);
       Triage if A RUNS but disagrees: re-check our decode vs unpack.py first
       (the P2a anchor), then the patch's converter check; a green decode + a
       forward disagreement = patch-side bug candidate → file it, adjudicate
