@@ -113,10 +113,49 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       the router (`mlp.gate.weight`) is raw BF16, not q8.
 - [ ] P2b One-layer forward (m3 dev loop) — router (top-8 + shared expert,
       truth read from the weights: `mlp.gate.weight` is RAW BF16 — P2a fact,
-      not q8) + one pup matmul on decoded tensors. Oracle: the community
-      llama.cpp patch build on m3; parity tolerance PINNED before the cell
-      (bit-exact goal, documented drift band fallback). Zero new deps; any
-      lifted code carries its attribution header.
+      not q8) + one pup matmul on decoded tensors. Zero new deps; any lifted
+      code carries its attribution header. Oracle LADDER — pre-registered
+      2026-12-20 under delegated verdict session `b281dca0` (Claude, r1
+      REVISE → amendments folded, recorded here BEFORE any cell ran):
+      **PRIMARY A = the community llama.cpp patch build on m3 ARM CPU**
+      (recipe in the recon below). TRUE COST of A: llama.cpp runs from GGUF
+      only, so A first runs the GGUF repo's converter over the LOCAL native
+      pack (no network; writes ~17.1 GB; `df -h /` check first — 374 GiB
+      avail at registration; output under the gitignored `weights/` tree,
+      never /tmp), with the converter's `--verify-only` round-trip counted
+      INSIDE the ONE build+run cycle budget; a conversion failure is a drop
+      to C, not a tuning exercise. **FALLBACK C = PyTorch reference forward
+      from unpack.py-decoded tensors** (torch 2.11 on m3; the oracle_dump.py
+      pattern): independence is scoped to the FORWARD (torch matmul/router
+      vs ours — the decode is already PIN-1-proven), consumes unpack.py's
+      decode never ours (enforced by construction), and carries the TIGHTER
+      band. **ESCALATION B = the patch's CUDA lane on the 4090** (vendor-
+      tested posture; 17.1 GB GGUF download + rig-run window + remote dev
+      loop) only if BOTH A and C fail or a P2b verdict is contested.
+      Comparability pins (all pre-registered before the run):
+      (i) tap the comparison at llama.cpp's OWN FFN-input activation for the
+      chosen layer (`llama-eval-callback` / sched tensor dump — never feed
+      the block our own embedding/attention path, so attention/norm deltas
+      cannot be blamed on the MoE block); the pinned tensor names + layer id
+      go in the bench record;
+      (ii) BASIS pinned: the GGUF side computes in the rotated basis
+      (`prism.hadamard.*`, explicit-post signs) vs our PRE-rotation decode —
+      compare POST-block outputs (basis-invariant) or rotate our input with
+      the per-row sign order pinned from unpack.py; the declared choice is
+      in the record — a basis mismatch must never read as a decode bug;
+      (iii) BANDS pre-registered, per oracle: A carries a q8-activation
+      drift band (row-scale-relative; the CPU dot path quantizes activations
+      to a q8 type, so ~1e-3 relative drift is BY CONSTRUCTION — "bit-exact"
+      is unreachable on A and is no longer the goal there), the router judged
+      by top-8 SET agreement with a tie-margin exemption (a swap counts only
+      when the rank-8/9 logit gap exceeds the band — the router is raw BF16,
+      near-ties will flip), pup matmul + shared expert vs the band; C carries
+      the tighter f32 band; every record labels which band belongs to which
+      oracle.
+      Triage if A RUNS but disagrees: re-check our decode vs unpack.py first
+      (the P2a anchor), then the patch's converter check; a green decode + a
+      forward disagreement = patch-side bug candidate → file it, adjudicate
+      on C; NEVER tune either side toward the other.
       **Reconnaissance 2026-12-20 (post-P2a, `DogukanUrker/Pack-of-Pups-PTQ1_S-GGUF`
       repo card read in full):** the oracle build recipe is concrete —
       `git clone -b prism https://github.com/PrismML-Eng/llama.cpp` at the
@@ -135,9 +174,10 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       entirely (rotate the 512-activation slab once instead); pre-register
       the equivalence (rot(W)·x == rot(W·x') form needs the per-row sign
       application order pinned) before any switch.
-      (c) optional second artifact: the repo's 17.1 GB bit-exact GGUF
-      (`--verify-only` round-trip converter available) — not needed for P2b;
-      a download decision rides the P3 posture.
+      (c) the repo's 17.1 GB bit-exact GGUF (`--verify-only` round-trip
+      converter available): NO download is planned — oracle A consumes a
+      LOCALLY CONVERTED GGUF (see the P2b ladder's true-cost clause); a
+      download (B's cost) enters only through the ladder's escalation arm.
 - [ ] P3 streaming cell — **m3 quiet window** (`bench_preflight.sh` PROVENANCE beside every
       number): mmap-streaming posture (pups + Engram from storage, no expert cache; then
       the ~60%-hit expert cache arm): RSS + prefill/decode tok/s vs the vendor CPU
