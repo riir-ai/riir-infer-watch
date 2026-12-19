@@ -214,6 +214,11 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       app budget for the active set) + signing/provisioning. Bars: ≥ 0.47 tok/s decode +
       measured jetsam budget (allocation ladder until kill, dated on-device). Missing
       hardware = SKIP LOUD, never a green; the P3 row is the standing verdict until then.
+      **2026-12-20 SKIP LOUD recorded**: `xcrun devicectl list devices` → "No devices
+      found" — no physical watch is paired to this box; signing/provisioning is also a
+      credential touch (owner territory). The P3 row (`.benchmarks/003`: 2.8 tok/s decode
+      @ 71 MB RSS stream-through on m3) is the standing verdict until the hardware
+      exists. Re-fires the day a watch pairs (the row is the whole record).
 - [-] Metal on watch — deferred (CPU POC only; watch GPU/Metal is a later lane).
 - [-] Engram-lookup integration into a serving path (decision-family rows) — deferred to
       the rethink/reflex lanes; this repo is the device POC only.
