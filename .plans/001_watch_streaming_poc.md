@@ -1,6 +1,6 @@
 # Plan 001 — riir-infer-watch: Pack of Pups on-device streaming POC
 
-**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b DONE (lane A PASS — router exact, MoE block 3.0e-3–8.5e-3 / ρ≥0.99997 on the corrected `out·x` form, both layers; convention correction of record in `.benchmarks/002`); **P3 DONE (`.benchmarks/003`: stream 2.8 tok/s @ 71 MB RSS — no expert residency; prefill 10.3 tok/s @ batch 32; cache 93.3% hits but 0 tok/s gain on m3 — dequant dominates, cache question moves to device; kernel bit-anchored to frozen decode_row_w)**; P4–P5 open.
+**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b DONE (lane A PASS — router exact, MoE block 3.0e-3–8.5e-3 / ρ≥0.99997 on the corrected `out·x` form, both layers; convention correction of record in `.benchmarks/002`); **P3 DONE (`.benchmarks/003`: stream 2.8 tok/s @ 71 MB RSS — no expert residency; prefill 10.3 tok/s @ batch 32; cache 93.3% hits but 0 tok/s gain on m3 — dequant dominates, cache question moves to device; kernel bit-anchored to frozen decode_row_w)**; P4 core-half DONE (device + sim rlibs cross-compile clean at 1.99.0; app shell = the Swift-glue lane, open); P5 open (owner-gated device cell).
 **Claimed:** zed-76170b90@m3, 1797703803, expires 2026-12-21T18:30:00Z
 
 Owner ask (2026-12-19): the vendor claims Pack of Pups runs on an Apple Watch Ultra 4 at
@@ -201,11 +201,15 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       reference band (14 tok/s decode @ 3.4 GB, M5 Max) as a comparison row on DIFFERENT
       silicon — never a bar. Optional second row on bmo from a compiled binary + copied
       weights (no source shipped) if the m3 row is ever contested.
-- [ ] P4 watchOS build — on **m3** (watchOS 27.3 SDK + simulator confirmed): core
-      cross-compiles to `aarch64-apple-watchos`; XcodeGen app shell wrapping the lib (Swift
-      glue is the shell's job per BOUNDARY.md); simulator run first. CPU-only — NO Metal
-      claim on watch. amo/bmo SDK presence UNPROBED — probe before ever routing a watchOS
-      build there.
+- [x] P4 watchOS build — on **m3**: core cross-compiles CLEAN to
+      `aarch64-apple-watchos` AND `aarch64-apple-watchos-sim` (both rlibs at
+      toolchain 1.99.0 — the watchos rust-std lives under the 1.99.0 toolchain
+      on this box, NOT stable: `cargo +1.99.0 build --release --target
+      aarch64-apple-watchos{,-sim} --lib`; Xcode 27.3 SDKs present; sim target
+      named `-sim`, not `-simulator`). CPU-only — NO Metal claim on watch.
+      REMAINING (shell half, BOUNDARY.md's Swift-glue lane): XcodeGen app
+      shell wrapping the rlib + simulator run. amo/bmo SDK presence UNPROBED —
+      probe before ever routing a watchOS build there.
 - [ ] P5 Device cell — OWNER-GATED: physical Watch Ultra 4 (or any watchOS device with the
       app budget for the active set) + signing/provisioning. Bars: ≥ 0.47 tok/s decode +
       measured jetsam budget (allocation ladder until kill, dated on-device). Missing
