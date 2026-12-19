@@ -15,3 +15,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "pups-probe"
 path = "src/bin/pups-probe.rs"
+
+[[bin]]
+name = "p2b-cell"
+path = "src/bin/p2b_cell.rs"

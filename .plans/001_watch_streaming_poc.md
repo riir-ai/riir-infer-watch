@@ -1,6 +1,7 @@
 # Plan 001 — riir-infer-watch: Pack of Pups on-device streaming POC
 
-**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b–P5 open.
+**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b DONE (lane A PASS — router exact, MoE block 3.0e-3–8.5e-3 / ρ≥0.99997 on the corrected `out·x` form, both layers; convention correction of record in `.benchmarks/002`); P3–P5 open.
+**Claimed:** zed-76170b90@m3, 1797703803, expires 2026-12-21T18:30:00Z
 
 Owner ask (2026-12-19): the vendor claims Pack of Pups runs on an Apple Watch Ultra 4 at
 **0.47 tok/s** reading most shared weights from storage — POC it, in this new local repo
@@ -111,7 +112,7 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       above), PIN-3 128/128 shard sizes. Record: `.benchmarks/001`. Two
       format-fact corrections of record: `.ratio` = 1 byte per 16 trits;
       the router (`mlp.gate.weight`) is raw BF16, not q8.
-- [ ] P2b One-layer forward (m3 dev loop) — router (top-8 + shared expert,
+- [x] P2b One-layer forward (m3 dev loop) — router (top-8 + shared expert,
       truth read from the weights: `mlp.gate.weight` is RAW BF16 — P2a fact,
       not q8) + one pup matmul on decoded tensors. Zero new deps; any lifted
       code carries its attribution header. Oracle LADDER — pre-registered
@@ -182,6 +183,18 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       converter available): NO download is planned — oracle A consumes a
       LOCALLY CONVERTED GGUF (see the P2b ladder's true-cost clause); a
       download (B's cost) enters only through the ladder's escalation arm.
+- [x] P2b RESULT (2026-12-20, `.benchmarks/002`): lane A PASSED — conversion verify
+      bit-exact; router logits/probs/sets/weights at 6.7e-7..2.6e-6 (order-only); the
+      pre-registered LEG-1 primary (`Q_raw·x`) was REFUTED (ρ≈0.06) and the corrected
+      form (`out·x` — the pack's final post-rotation weight vs RAW x, ≡ the patch's
+      `W_f·(D⊙(H·x))` with W_f = the payload) passes ALL gates on layers 0+17
+      (moe block 3.0e-3–8.5e-3, moe_out 4.0e-3/7.5e-3, ffn_out 4.1e-3/7.6e-3,
+      ρ ≥ 0.99997). LEG-4 identity leg (`wpre·(H·x)`) matches at 3.8e-3/7.2e-3.
+      **P3 consequence: stream `out` weights against RAW activations — no
+      activation-side rotation needed**; never stream payload rows raw (run-1
+      refutation). Instruments: `tools/p2b_oracle_harness.cpp` +
+      `src/bin/p2b_cell.rs`. Lane C never ran (A passed first); lane B never
+      armed.
 - [ ] P3 streaming cell — **m3 quiet window** (`bench_preflight.sh` PROVENANCE beside every
       number): mmap-streaming posture (pups + Engram from storage, no expert cache; then
       the ~60%-hit expert cache arm): RSS + prefill/decode tok/s vs the vendor CPU
