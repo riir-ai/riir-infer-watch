@@ -8,5 +8,13 @@
 //! Modules:
 //! - [`gguf`] — minimal GGUF header reader (header + KV walk + tensor table),
 //!   the P1 format census instrument. Data sections are never read.
+//! - [`json`] — minimal JSON value + parser (pack.json, safetensors headers,
+//!   the parity manifest).
+//! - [`safetensors`] — minimal safetensors reader (header walk + ranged reads).
+//! - [`pack`] — the native Pack-of-Pups packing reader (ternary / expert /
+//!   lookup / q8 decode), verified against `unpack.py` by the parity cell.
 
 pub mod gguf;
+pub mod json;
+pub mod pack;
+pub mod safetensors;

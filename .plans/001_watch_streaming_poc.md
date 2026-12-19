@@ -1,6 +1,6 @@
 # Plan 001 — riir-infer-watch: Pack of Pups on-device streaming POC
 
-**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified 2026-12-20); P1a proven (4/4 tests); P1b core DONE (pack.json + unpack.py decoded, reader target = native packing); P2–P5 open.
+**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b–P5 open.
 
 Owner ask (2026-12-19): the vendor claims Pack of Pups runs on an Apple Watch Ultra 4 at
 **0.47 tok/s** reading most shared weights from storage — POC it, in this new local repo
@@ -56,11 +56,67 @@ layer"; the HF model card says **8 activated + 1 shared expert per layer**. The 
       packing (primary; GGUF fallback unlikely to be needed). Residue: a Rust
       pack-reader implementing this spec is P2's first task, verified against
       unpack.py's outputs as the oracle.
-- [ ] P2 One-layer forward (m3 dev loop) — ternary dequant + router (top-8 + shared expert
-      per the card's own wording, verified against the weights) + one pup matmul. Oracle:
-      the community llama.cpp patch build on m3; parity tolerance PINNED before the cell
-      (bit-exact goal, documented drift band fallback). Zero new deps; any lifted code
-      carries its attribution header.
+### P2a parity contract — PRE-REGISTERED 2026-12-20, before the cell ran
+
+The reader target is the native packing; the normative spec is the
+weights dir's own `unpack.py` (Apache-2.0, hash-pinned at P0b). One census
+correction of record vs the P1b summary line: `.ratio` is **1 byte per 16
+trits** (four 2-bit codes = four consecutive 4-trit groups), verified against
+tensor sizes (gate_up part: o*n/16 = 8,388,608 - matches).
+
+Pins (adjudicated by `pups-probe parity` against oracle dumps produced by a
+hooked copy of `unpack.py`'s own decode — same `Pack` class, dumps inserted,
+never a reimplementation):
+
+- **PIN-1 bit-exact** — every quantity with no f32 reduction: ternary digits,
+  step codes, f16->f32 scales (exact widening), `used` (IEEE sqrt), `steps`
+  (same op order: `levels[code]/used` -> `1+` -> clamp), the pre-Hadamard
+  `w = trits*(scale*steps)` and the signs multiply, `rotation` constant
+  (`(1/sqrt(512))_f64 -> f32`), lookup decode, q8 decode, raw passthrough.
+  Verdict: 0 differing bits required.
+- **PIN-2 measured band** — ONLY the post-Hadamard expert output: torch f32
+  gemm vs our f32 butterfly differ in summation order by design. Hard reject:
+  > 0.1% of elements differing after bf16 rounding OR max drift > 2 bf16 ulp
+  OR any O(1) relative difference (structural decode error signature).
+  Expected: a small straddle rate of elements off by 1 bf16 ulp (f32-ulp
+  straddling a bf16 boundary); the measured band is pinned in the bench
+  record.
+  **FALSIFIER FIRED on the first reject metric (2026-12-20, recorded before
+  re-adjudication):** "max drift > 2 bf16 ulp" measured in ELEMENT-relative
+  ulps rejects honest numerics — the Hadamard rotation is a 512-term sum
+  whose exact value on cancellation-heavy rows lands near zero, so a fixed
+  ABSOLUTE summation-order drift (~1e-3) is many ulps of THAT ELEMENT while
+  being a fraction of one bf16 ulp of the ROW scale. Measured: 0.024%
+  differing (uniform across layers/keys), maxAbs ≤ 3.91e-3 = 0.25 bf16 ulp
+  of the row scale. **Corrected band (re-registered, then enforced):**
+  pct differing ≤ 0.1% AND max |a−b| ≤ 2^-8 × row_max|oracle| (one bf16 ulp
+  at the row scale). The element-relative max-ulp stays a printed diagnostic,
+  never a reject.
+- **PIN-3 structural** (oracle-free, all 128 shards + every expert part):
+  `.tern` size == `(rows*width+4)//5 + rows*2`; trits bytes == `ceil(o*n/5)`;
+  ratio bytes == `o*n/16`; scale rows == `o*n/256`; parts sum to the full
+  expert shape.
+
+Sample set (pre-registered): experts FULL layers.0 {gate_up, down} (all 4
+parts, w + digits + steps intermediates) - experts part-0 w + full out for
+layers 1/17/39 - lookup shards 0/1/63/64/127 - q8: embed_tokens, lm_head,
+in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
+- raw: L0 A_log, hc_norm - constants: rotation/signs/levels.
+
+- [x] P2a Rust pack-reader + parity cell — DONE 2026-12-20: 46/46 oracle
+      rows (`pups-probe parity` vs `tools/oracle_dump.py`), PIN-1 bit-exact
+      everywhere (digits/steps/pre-rotation w/lookup/q8/raw/constants),
+      PIN-2 in the corrected band (0.024% straddle, ≤ 0.5 bf16 ulp of row
+      scale — falsifier on the element-relative metric recorded in the plan
+      above), PIN-3 128/128 shard sizes. Record: `.benchmarks/001`. Two
+      format-fact corrections of record: `.ratio` = 1 byte per 16 trits;
+      the router (`mlp.gate.weight`) is raw BF16, not q8.
+- [ ] P2b One-layer forward (m3 dev loop) — router (top-8 + shared expert,
+      truth read from the weights: `mlp.gate.weight` q8 + config top-8) + one
+      pup matmul on decoded tensors. Oracle: the community llama.cpp patch
+      build on m3; parity tolerance PINNED before the cell (bit-exact goal,
+      documented drift band fallback). Zero new deps; any lifted code carries
+      its attribution header.
 - [ ] P3 streaming cell — **m3 quiet window** (`bench_preflight.sh` PROVENANCE beside every
       number): mmap-streaming posture (pups + Engram from storage, no expert cache; then
       the ~60%-hit expert cache arm): RSS + prefill/decode tok/s vs the vendor CPU
