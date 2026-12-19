@@ -1,0 +1,17 @@
+[package]
+name = "riir-infer-watch"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "On-device streaming inference POC for ternary-MoE + lookup-memory models (Pack of Pups on Apple Watch)"
+publish = false
+
+# standalone workspace root (own repo; never a member of a parent workspace)
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "pups-probe"
+path = "src/bin/pups-probe.rs"

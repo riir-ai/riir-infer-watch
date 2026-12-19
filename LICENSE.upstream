@@ -1,0 +1,8 @@
+The Pack of Pups weights (`LoyalAI/Pack-of-Pups` on Hugging Face) are licensed under the
+Apache License, Version 2.0 <https://www.apache.org/licenses/LICENSE-2.0>, by Loyal AI.
+They are built on Qwen4-35B-A3B by the Qwen team, also under Apache License, Version 2.0.
+
+This repo links/reads those weights but never redistributes them (`weights/` is gitignored;
+restore with `hf download LoyalAI/Pack-of-Pups --local-dir weights/Pack-of-Pups`). Any code
+lifted from the upstream `unpack.py` or the community llama.cpp patch carries Apache-2.0
+attribution in the file header that lifts it, and is never edited upstream from here.
