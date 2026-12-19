@@ -1,6 +1,6 @@
 # Plan 001 — riir-infer-watch: Pack of Pups on-device streaming POC
 
-**Status:** OPEN — P0a RESOLVED (Apache-2.0, HF card 2026-12-19); P1a scaffold proven (4/4 tests, clippy `-D warnings` clean); P0b download not started (armed, m3); P1b–P5 open.
+**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified 2026-12-20); P1a proven (4/4 tests); P1b core DONE (pack.json + unpack.py decoded, reader target = native packing); P2–P5 open.
 
 Owner ask (2026-12-19): the vendor claims Pack of Pups runs on an Apple Watch Ultra 4 at
 **0.47 tok/s** reading most shared weights from storage — POC it, in this new local repo
@@ -41,19 +41,21 @@ layer"; the HF model card says **8 activated + 1 shared expert per layer**. The 
 - [x] P0a License gate — RESOLVED 2026-12-19: HF card states **Apache-2.0** (Pups ←
       Qwen4-35B-A3B, also Apache-2.0). Adoption lawful; `LICENSE.upstream` documents the
       chain; weights stay uncommitted.
-- [ ] P0b Weight-hash pin — download on **m3** (background, log `/tmp/pups-download.log`):
-      `hf download LoyalAI/Pack-of-Pups --local-dir weights/Pack-of-Pups`. Then sha256
-      every file into `.research/001_weights_provenance.md` (weights/ gitignored +
-      re-downloadable; the hash row is the identity of record).
+- [x] P0b Weight-hash pin — DONE 2026-12-20: download completed on m3 (~9 min, 153 files,
+      15 GB); upstream `SHA256SUMS` verified 149 OK / 0 failures first-hand; identity of
+      record = the upstream digests (note carries the key rows + the SHA256SUMS self-hash).
 - [x] P1a Reader scaffold — `src/gguf.rs` (zero-dep GGUF v2/v3 header plane: KV walk incl.
       arrays, tensor table, alignment; data never read; unknown KV type refuses loud) +
       `pups-probe` bin + selftest. **Scope honesty: this proves the FALLBACK-format reader**
       — the official distribution is the native ternary packing (below), not GGUF.
-- [ ] P1b Real-file census — NATIVE FIRST: list `weights/Pack-of-Pups/` (file inventory +
-      sizes into `.research/001`), read upstream `unpack.py` (it IS the native-packing
-      spec), then decide the reader target: native packing (primary) vs community
-      PTQ1_S GGUF (fallback — only that path runs `pups-probe` against a real .gguf).
-      Record the decision + format notes in `.research/001`.
+- [x] P1b Format census — DONE 2026-12-20: inventory listed (shared 1.8 GB / experts
+      4×1.67 / steps 4×0.50 / embeddings 1.03 / lookup 128×34.5 MB / small 59 MB /
+      pack.json + unpack.py); `unpack.py` read in full — the native format is COMPLETELY
+      specified (ternary 5-per-byte, expert scale/step/Hadamard-512/signs, Engram .tern
+      rows+fp16 scale, 8-bit shared codes−127/128). Reader target DECIDED: native
+      packing (primary; GGUF fallback unlikely to be needed). Residue: a Rust
+      pack-reader implementing this spec is P2's first task, verified against
+      unpack.py's outputs as the oracle.
 - [ ] P2 One-layer forward (m3 dev loop) — ternary dequant + router (top-8 + shared expert
       per the card's own wording, verified against the weights) + one pup matmul. Oracle:
       the community llama.cpp patch build on m3; parity tolerance PINNED before the cell

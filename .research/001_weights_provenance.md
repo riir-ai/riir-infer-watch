@@ -39,12 +39,42 @@ across a different counting); the P2 read settles it.
   llama.cpp patch (PTQ1_S ternary format). Fallback only; our parity oracle is a patched
   llama.cpp build, and hashes of whatever we use are pinned here at P0b.
 
-## File inventory + hashes (P0b — fill after download)
+## File inventory + hashes (P0b — PINNED 2026-12-20)
 
-Pending `hf download LoyalAI/Pack-of-Pups --local-dir weights/Pack-of-Pups`
-(16.05 GB total; disk had 408 Gi free at scaffold time). sha256 each file into the table
-below; the hash row is the identity of record for every later cell.
+Download DONE 2026-12-20 00:03+07 (background `hf download`, ~9 min wall, 153 files,
+15 GB on disk). **Verification: upstream `SHA256SUMS` (149 entries) checked with
+`shasum -a 256 -c` — 149 OK / 0 failures first-hand.** The table below carries the
+UPSTREAM hashes (our identity of record = upstream's own digest; re-download then
+re-verify against this same file). SHA256SUMS itself self-hashed separately.
 
-| file | bytes | sha256 |
+Key rows (full set lives in `weights/Pack-of-Pups/SHA256SUMS`, itself pinned here):
+
+| file | bytes | sha256 (prefix) |
 |---|---|---|
-| (pending) | | |
+| shared.safetensors | 1,806,824,480 | `69d4546ba406286d…` |
+| experts-00001..4-of-00004.safetensors | 4 × 1,673,559,088 | (per-file in SHA256SUMS) |
+| expert-steps-00001..4-of-00004.safetensors | 4 × 503,327,032 | (per-file in SHA256SUMS) |
+| embeddings.safetensors | 1,033,011,616 | `de95165c49c3a544…` |
+| small.safetensors | 58,710,536 | `32a811fded0e6cd4…` |
+| lookup/000..127.tern | 128 × 34,500,773 ≈ 4.42 GB | (per-file in SHA256SUMS) |
+| pack.json | 229,870 | `048334d6b7a723d9…` |
+| unpack.py | (146 lines) | `8564f9b29fb43fe1…` |
+| SHA256SUMS | 12,384 | `ba793eeceadd148d…` |
+
+## Format facts (P1b first read — from pack.json + unpack.py, 2026-12-20)
+
+- `pack.json` IS the packing spec: format "pack-of-pups" v2.
+- **Ternary codes**: five base-3 digits per byte, lowest first, −1/0/+1 (digit−1).
+- **Experts**: trits + scale per 256 + **2-bit step codes per 4**
+  (`steps = (1 + levels[code]/√nnz).clamp(0.125, 2.0)`), then a **512-wide Hadamard
+  rotation** (h/√512, rotation_block 512 — the same Hadamard-fold family as our Bonsai
+  PQ2_0 league lane) and a per-width `signs[n]` sign vector.
+- **Engram lookup**: `lookup/NNN.tern`, 128 shards × 34.5 MB, `lookup_shape [1250028, 128]`
+  (20.5B entries ≈ 1250028×128×128 = 20.48B ✓): codes at 5/byte then a 16-bit scale per
+  row, `codes.float() * scale.clamp_min(1e-8)` — the gate lives model-side (the card's
+  `ple.ple_embedding.ngram_embedding` shard naming confirms the PLE/n-gram block).
+- **Shared/attention**: 8-bit codes − 127, scale per 128.
+- Reader-target decision (P1b): **native packing (primary)** — fully specified by
+  pack.json + 146 lines of unpack.py; the GGUF fallback path is unlikely to be needed.
+- Vendor arithmetic note: experts ≈ 6.7 GB + steps 2.0 GB + shared 1.8 GB + embeddings
+  1.0 GB + lookup 4.4 GB + small/misc ≈ 16 GB ✓ consistent with the card.
