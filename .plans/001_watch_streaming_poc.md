@@ -112,11 +112,32 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       format-fact corrections of record: `.ratio` = 1 byte per 16 trits;
       the router (`mlp.gate.weight`) is raw BF16, not q8.
 - [ ] P2b One-layer forward (m3 dev loop) — router (top-8 + shared expert,
-      truth read from the weights: `mlp.gate.weight` q8 + config top-8) + one
-      pup matmul on decoded tensors. Oracle: the community llama.cpp patch
-      build on m3; parity tolerance PINNED before the cell (bit-exact goal,
-      documented drift band fallback). Zero new deps; any lifted code carries
-      its attribution header.
+      truth read from the weights: `mlp.gate.weight` is RAW BF16 — P2a fact,
+      not q8) + one pup matmul on decoded tensors. Oracle: the community
+      llama.cpp patch build on m3; parity tolerance PINNED before the cell
+      (bit-exact goal, documented drift band fallback). Zero new deps; any
+      lifted code carries its attribution header.
+      **Reconnaissance 2026-12-20 (post-P2a, `DogukanUrker/Pack-of-Pups-PTQ1_S-GGUF`
+      repo card read in full):** the oracle build recipe is concrete —
+      `git clone -b prism https://github.com/PrismML-Eng/llama.cpp` at the
+      commit pinned in the repo's `runtime/prism-llama-cpp-commit.txt`,
+      apply `runtime/pack-of-pups-ptq1s-prism.patch`, cmake build (CPU AVX2
+      lane works; **Metal does NOT carry the new PTQ1_S type** — the m3
+      oracle is CPU-only). Two carrying facts for P2b/P3:
+      (a) the patch's decode formula is INDEPENDENTLY CONFIRMED identical to
+      ours (`scale * trit * M`, step code + nonzero count + the four levels,
+      "compared with the formula in Loyal's unpack.py before the rotation
+      step: equal in float32") — matches P2a's PIN-1 result;
+      (b) the GGUF keeps weights in the ROTATED basis and applies the
+      512-Hadamard + sign vector to the ACTIVATIONS instead
+      (`prism.hadamard.*` keys, sign mode `explicit-post`) — for P3
+      streaming this may eliminate the per-token weight-side rotation
+      entirely (rotate the 512-activation slab once instead); pre-register
+      the equivalence (rot(W)·x == rot(W·x') form needs the per-row sign
+      application order pinned) before any switch.
+      (c) optional second artifact: the repo's 17.1 GB bit-exact GGUF
+      (`--verify-only` round-trip converter available) — not needed for P2b;
+      a download decision rides the P3 posture.
 - [ ] P3 streaming cell — **m3 quiet window** (`bench_preflight.sh` PROVENANCE beside every
       number): mmap-streaming posture (pups + Engram from storage, no expert cache; then
       the ~60%-hit expert cache arm): RSS + prefill/decode tok/s vs the vendor CPU
