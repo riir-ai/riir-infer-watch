@@ -28,11 +28,24 @@ shared weights from storage — POC it. Fusion map + substrate context:
 - **Distillation of the hybrid** → `../katgpt-rs/.research/` (R718/R278/R716).
 - **Training** → `../riir-train`.
 
-## Deps
+## May depend on
 
-- **Zero sibling cargo deps** — leaf law, reference-port style. `std`-only core.
-- **Swift glue is carved to the watchOS app shell only** (plan 001 P4) — no Swift in the
-  Rust core; the shell is host plumbing, not substrate.
-- Weights license: Apache-2.0 (upstream `LICENSE.upstream` documents the chain: Pups
-  Apache-2.0 ← Qwen4-35B-A3B Apache-2.0). Any code lifted from the upstream `unpack.py`
-  or the community llama.cpp patch carries its Apache-2.0 attribution here, never upstream edits.
+| Crate | Scope |
+|---|---|
+| Rust standard library | the ``std``-only core (the manifest carries no ``[dependencies]`` rows) |
+
+No sibling cargo deps, ever — leaf law, reference-port style (lifted code is credited,
+never forked by path dep). Swift glue is carved to the watchOS app shell only (plan 001
+P4) — no Swift in the Rust core; the shell is host plumbing, not substrate.
+
+## Inherited boundaries
+
+None — a standalone workspace root with its own ``.plans/``/``.research/`` highwaters (fresh
+at 001). Weights license: Apache-2.0 (upstream ``LICENSE.upstream`` documents the chain:
+Pups Apache-2.0 ← Qwen4-35B-A3B Apache-2.0); any code lifted from the upstream
+``unpack.py`` or the community llama.cpp patch carries its Apache-2.0 attribution here,
+never upstream edits.
+
+## Drift ledger
+
+None.
