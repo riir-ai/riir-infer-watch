@@ -19,3 +19,7 @@ path = "src/bin/pups-probe.rs"
 [[bin]]
 name = "p2b-cell"
 path = "src/bin/p2b_cell.rs"
+
+[[bin]]
+name = "p3-stream"
+path = "src/bin/p3_stream.rs"

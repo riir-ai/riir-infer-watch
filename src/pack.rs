@@ -630,6 +630,331 @@ impl PackOpen {
         }
         Ok(diag)
     }
+
+    // -- P3 streaming row access (plan 001) ----------------------------------
+
+    /// Per-part row geometry for [`PackOpen::read_expert_row_payload`].
+    pub fn expert_row_layout(&mut self, key: &str) -> Result<ExpertRowLayout, String> {
+        let (_, _, _) = *self
+            .spec
+            .expert_shapes
+            .get(key)
+            .ok_or_else(|| format!("'{key}' is not an expert key"))?;
+        let trit_locs = self.locs(&format!("{key}.trits"))?;
+        let ratio_locs = self.locs(&format!("{key}.ratio"))?;
+        let scale_locs = self.locs(&format!("{key}.scale"))?;
+        if trit_locs.len() != 4 || ratio_locs.len() != 4 || scale_locs.len() != 4 {
+            return Err(format!("'{key}': expected 4 trits/ratio/scale parts"));
+        }
+        let parts = self.expert_part_shapes(key)?;
+        let mut out = Vec::with_capacity(4);
+        let mut at = 0usize;
+        for p in 0..4 {
+            let (o, n) = parts[p];
+            let tloc = &trit_locs[p];
+            out.push(PartRows {
+                first_row: at,
+                rows: o,
+                n,
+                trit_file: tloc.file,
+                trit_start: tloc.start,
+                trit_bytes: (tloc.end - tloc.start) as usize,
+                ratio_file: ratio_locs[p].file,
+                ratio_start: ratio_locs[p].start,
+                ratio_row_bytes: n / (STEP_GROUP * CODES_PER_RATIO_BYTE),
+                scale_file: scale_locs[p].file,
+                scale_start: scale_locs[p].start,
+                scale_row_bytes: (n / SCALE_GROUP) * 2,
+            });
+            at += o;
+        }
+        Ok(ExpertRowLayout { parts: out })
+    }
+
+    /// Read one expert row's payload spans (trits are NOT byte-aligned across
+    /// rows — n/5 is fractional — so the caller gets the element offset `d0`
+    /// of the row start inside the returned trits slice).
+    /// Returns `(n, d0)`.
+    pub fn read_expert_row_payload(
+        &mut self,
+        lay: &ExpertRowLayout,
+        row: usize,
+        trits: &mut Vec<u8>,
+        ratio: &mut Vec<u8>,
+        scales: &mut Vec<u8>,
+    ) -> Result<(usize, usize), String> {
+        let part = lay
+            .parts
+            .iter()
+            .find(|p| row >= p.first_row && row < p.first_row + p.rows)
+            .ok_or_else(|| format!("row {row} outside layout"))?;
+        let local = row - part.first_row;
+        let n = part.n;
+        let b0 = local * n / 5;
+        let b1 = ((local + 1) * n).div_ceil(5).min(part.trit_bytes);
+        let d0 = (local * n) % 5;
+        trits.resize(b1 - b0, 0);
+        ratio.resize(part.ratio_row_bytes, 0);
+        scales.resize(part.scale_row_bytes, 0);
+        {
+            let st = &mut self.files[part.trit_file];
+            st.read_bytes_abs(part.trit_start + b0 as u64, b1 - b0, trits)?;
+        }
+        {
+            let st = &mut self.files[part.ratio_file];
+            st.read_bytes_abs(
+                part.ratio_start + (local * part.ratio_row_bytes) as u64,
+                part.ratio_row_bytes,
+                ratio,
+            )?;
+        }
+        {
+            let st = &mut self.files[part.scale_file];
+            st.read_bytes_abs(
+                part.scale_start + (local * part.scale_row_bytes) as u64,
+                part.scale_row_bytes,
+                scales,
+            )?;
+        }
+        Ok((n, d0))
+    }
+
+    /// Read the payload spans covering global rows [r0, r1). Rows may split
+    /// across the 4 shard parts; returns one [`SpanRead`] per overlapping
+    /// part (<= 2 spans for the row ranges this cell uses). Decode a span's
+    /// row j (global `first_row + j`) with [`decode_row_wpre_fast`] over
+    /// `&span.trits[boff..]` where `boff = (first_row + j - span first local
+    /// row) * n / 5 - span_b0` and `d0 = ((local row) * n) % 5` — the helper
+    /// [`span_row_offset`] returns both.
+    pub fn read_expert_row_span(
+        &mut self,
+        lay: &ExpertRowLayout,
+        r0: usize,
+        r1: usize,
+    ) -> Result<Vec<SpanRead>, String> {
+        let mut out = Vec::new();
+        for part in &lay.parts {
+            let lo = r0.max(part.first_row);
+            let hi = r1.min(part.first_row + part.rows);
+            if lo >= hi {
+                continue;
+            }
+            let l0 = lo - part.first_row;
+            let l1 = hi - part.first_row;
+            let n = part.n;
+            let tb0 = l0 * n / 5;
+            let tb1 = (l1 * n).div_ceil(5).min(part.trit_bytes);
+            let mut trits = vec![0u8; tb1 - tb0];
+            {
+                let st = &mut self.files[part.trit_file];
+                st.read_bytes_abs(part.trit_start + tb0 as u64, tb1 - tb0, &mut trits)?;
+            }
+            let mut ratio = vec![0u8; (l1 - l0) * part.ratio_row_bytes];
+            {
+                let st = &mut self.files[part.ratio_file];
+                st.read_bytes_abs(
+                    part.ratio_start + (l0 * part.ratio_row_bytes) as u64,
+                    ratio.len(),
+                    &mut ratio,
+                )?;
+            }
+            let mut scales = vec![0u8; (l1 - l0) * part.scale_row_bytes];
+            {
+                let st = &mut self.files[part.scale_file];
+                st.read_bytes_abs(
+                    part.scale_start + (l0 * part.scale_row_bytes) as u64,
+                    scales.len(),
+                    &mut scales,
+                )?;
+            }
+            out.push(SpanRead {
+                first_row: lo,
+                rows: hi - lo,
+                n,
+                base_elem: l0 * n,
+                base_byte: tb0,
+                trits,
+                ratio,
+                scales,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Reference decode of a row range through the FROZEN [`decode_row_w`]
+    /// kernel over whole-part slices — the P3 fast kernel's correctness
+    /// anchor. Returns (row, wpre) pairs in the requested order.
+    pub fn decode_rows_wpre_ref(
+        &mut self,
+        key: &str,
+        rows: &[usize],
+    ) -> Result<Vec<(usize, Vec<f32>)>, String> {
+        let (_, _, n_full) = *self
+            .spec
+            .expert_shapes
+            .get(key)
+            .ok_or_else(|| format!("'{key}' is not an expert key"))?;
+        let trit_locs = self.locs(&format!("{key}.trits"))?;
+        let ratio_locs = self.locs(&format!("{key}.ratio"))?;
+        let scale_locs = self.locs(&format!("{key}.scale"))?;
+        let parts = self.expert_part_shapes(key)?;
+        let signs = self
+            .spec
+            .signs
+            .get(&(n_full as u32))
+            .ok_or_else(|| format!("no signs[{n_full}] in pack.json"))?
+            .clone();
+        let levels = self.spec.levels;
+
+        let mut trits = Vec::new();
+        let mut ratio = Vec::new();
+        let mut scales = Vec::new();
+        let mut row_w = vec![0f32; n_full];
+        let mut row_rot = vec![0f32; n_full];
+        let mut out = Vec::with_capacity(rows.len());
+        let mut at = 0usize;
+        for p in 0..4 {
+            let (o, n) = parts[p];
+            self.read_loc(&trit_locs[p], &mut trits)?;
+            self.read_loc(&ratio_locs[p], &mut ratio)?;
+            self.read_loc(&scale_locs[p], &mut scales)?;
+            let scale_per_row = n / SCALE_GROUP;
+            let ratio_per_row = n / (STEP_GROUP * CODES_PER_RATIO_BYTE);
+            let want: Vec<usize> = rows
+                .iter()
+                .filter(|r| **r >= at && **r < at + o)
+                .map(|r| r - at)
+                .collect();
+            for r in want {
+                decode_row_w(
+                    &trits,
+                    &ratio,
+                    &scales,
+                    r,
+                    n,
+                    scale_per_row,
+                    ratio_per_row,
+                    &levels,
+                    &signs,
+                    &mut row_w,
+                    &mut row_rot,
+                );
+                out.push((at + r, row_w.clone()));
+            }
+            at += o;
+        }
+        Ok(out)
+    }
+}
+
+/// Per-part row geometry for streaming reads (plan 001 P3).
+#[derive(Clone, Copy)]
+pub struct PartRows {
+    pub first_row: usize,
+    pub rows: usize,
+    pub n: usize,
+    pub trit_file: usize,
+    pub trit_start: u64,
+    pub trit_bytes: usize,
+    pub ratio_file: usize,
+    pub ratio_start: u64,
+    pub ratio_row_bytes: usize,
+    pub scale_file: usize,
+    pub scale_start: u64,
+    pub scale_row_bytes: usize,
+}
+
+/// Whole-tensor row layout for [`PackOpen::read_expert_row_payload`].
+#[derive(Clone)]
+pub struct ExpertRowLayout {
+    pub parts: Vec<PartRows>,
+}
+
+/// One part-overlapping payload span from
+/// [`PackOpen::read_expert_row_span`].
+#[derive(Clone)]
+pub struct SpanRead {
+    /// first global row covered by this span
+    pub first_row: usize,
+    /// rows covered
+    pub rows: usize,
+    /// row width
+    pub n: usize,
+    /// element index (within the part) of the span's first row start
+    pub base_elem: usize,
+    /// byte index (within the part's trits) of the span's first byte
+    pub base_byte: usize,
+    /// trit bytes of the span
+    pub trits: Vec<u8>,
+    /// ratio bytes, row-aligned (n/16 per row)
+    pub ratio: Vec<u8>,
+    /// f16 scale bytes, row-aligned ((n/256)*2 per row)
+    pub scales: Vec<u8>,
+}
+
+impl SpanRead {
+    /// Byte offset of row `j` (0-based within the span) inside `trits`, and
+    /// the element offset `d0` of the row start within that slice — the two
+    /// arguments [`decode_row_wpre_fast`] needs beyond the slice.
+    pub fn row_offset(&self, j: usize) -> (usize, usize) {
+        let abs = self.base_elem + j * self.n;
+        let boff = abs / 5 - self.base_byte;
+        let d0 = abs % 5;
+        (boff, d0)
+    }
+
+    /// Per-row ratio bytes and scale bytes (both row-aligned).
+    pub fn ratio_row(&self, j: usize) -> (&[u8], &[u8]) {
+        let rb = self.n / (STEP_GROUP * CODES_PER_RATIO_BYTE);
+        let sb = (self.n / SCALE_GROUP) * 2;
+        (
+            &self.ratio[j * rb..(j + 1) * rb],
+            &self.scales[j * sb..(j + 1) * sb],
+        )
+    }
+}
+
+/// Fast streaming decode of one row's PRE-rotation weights
+/// (`digits·(scale·step)·signs`) — the LEG-4 row unit (plan 001 P3): the
+/// signs stay in the row and the Hadamard is applied to the ACTIVATION once
+/// per layer, never per row. Bit-identical to the wpre half of
+/// [`decode_row_w`] (same expressions, same order); `d0` is the row's element
+/// offset inside `trits[0]` (rows are not byte-aligned: n/5 is fractional).
+pub fn decode_row_wpre_fast(
+    trits: &[u8],
+    d0: usize,
+    ratio: &[u8],
+    scales_f16: &[u8],
+    n: usize,
+    levels: &[f32; 4],
+    signs: &[f32],
+    row_w: &mut [f32],
+) {
+    assert_eq!(row_w.len(), n);
+    for (g, chunk) in row_w.as_chunks_mut::<STEP_GROUP>().0.iter_mut().enumerate() {
+        let mut nnz = 0i32;
+        let mut digits = [0i8; STEP_GROUP];
+        for (t, slot) in digits.iter_mut().enumerate() {
+            let d = tern_digit(trits, d0 + g * STEP_GROUP + t);
+            if d != 0 {
+                nnz += 1;
+            }
+            *slot = d;
+        }
+        let code =
+            ((ratio[g / CODES_PER_RATIO_BYTE] >> (2 * (g % CODES_PER_RATIO_BYTE))) & 3) as usize;
+        let used = (if nnz < 1 { 1.0f32 } else { nnz as f32 }).sqrt();
+        let step = (1.0f32 + levels[code] / used).clamp(0.125, 2.0);
+        let sc = read_f16_le(&scales_f16[(g / 64) * 2..]);
+        let sc = if sc < 1e-8 { 1e-8 } else { sc };
+        let m = sc * step;
+        for (t, slot) in chunk.iter_mut().enumerate() {
+            *slot = digits[t] as f32 * m;
+        }
+    }
+    for (slot, s) in row_w.iter_mut().zip(signs.iter()) {
+        *slot *= *s;
+    }
 }
 
 /// The optional output buffers for one expert decode.

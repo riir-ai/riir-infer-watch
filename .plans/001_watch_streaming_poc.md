@@ -1,6 +1,6 @@
 # Plan 001 — riir-infer-watch: Pack of Pups on-device streaming POC
 
-**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b DONE (lane A PASS — router exact, MoE block 3.0e-3–8.5e-3 / ρ≥0.99997 on the corrected `out·x` form, both layers; convention correction of record in `.benchmarks/002`); P3–P5 open.
+**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b DONE (lane A PASS — router exact, MoE block 3.0e-3–8.5e-3 / ρ≥0.99997 on the corrected `out·x` form, both layers; convention correction of record in `.benchmarks/002`); **P3 DONE (`.benchmarks/003`: stream 2.8 tok/s @ 71 MB RSS — no expert residency; prefill 10.3 tok/s @ batch 32; cache 93.3% hits but 0 tok/s gain on m3 — dequant dominates, cache question moves to device; kernel bit-anchored to frozen decode_row_w)**; P4–P5 open.
 **Claimed:** zed-76170b90@m3, 1797703803, expires 2026-12-21T18:30:00Z
 
 Owner ask (2026-12-19): the vendor claims Pack of Pups runs on an Apple Watch Ultra 4 at
@@ -195,7 +195,7 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       refutation). Instruments: `tools/p2b_oracle_harness.cpp` +
       `src/bin/p2b_cell.rs`. Lane C never ran (A passed first); lane B never
       armed.
-- [ ] P3 streaming cell — **m3 quiet window** (`bench_preflight.sh` PROVENANCE beside every
+- [x] P3 streaming cell — **m3 quiet window** (`bench_preflight.sh` PROVENANCE beside every
       number): mmap-streaming posture (pups + Engram from storage, no expert cache; then
       the ~60%-hit expert cache arm): RSS + prefill/decode tok/s vs the vendor CPU
       reference band (14 tok/s decode @ 3.4 GB, M5 Max) as a comparison row on DIFFERENT
