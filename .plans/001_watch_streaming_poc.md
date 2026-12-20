@@ -220,6 +220,16 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       credential touch (owner territory). The P3 row (`.benchmarks/003`: 2.8 tok/s decode
       @ 71 MB RSS stream-through on m3) is the standing verdict until the hardware
       exists. Re-fires the day a watch pairs (the row is the whole record).
+      **2026-12-20 P5 attempt OPENED (owner-present run, zed-8c19dbee@m3)**: the
+      device cell is being built now — `p3-stream` (process form) already
+      cross-compiles to `aarch64-apple-watchos` + adhoc-signed (codesign -s -;
+      device exec needs the owner's Apple ID signing at install time). Owner-side
+      hardware prerequisites (pairing act, not agent-territory): watch Developer
+      Mode ON + iPhone Developer Mode ON + iPhone cabled to this Mac + Trust +
+      the watch paired to that iPhone on the same network, then
+      `xcrun devicectl list devices` sees the watch. First device cell = the
+      `stream` posture over the USB-C-provisioned pack subset; an app-shell/UI
+      wrap follows the first successful device exec.
 - [-] Metal on watch — deferred (CPU POC only; watch GPU/Metal is a later lane).
 - [-] Engram-lookup integration into a serving path (decision-family rows) — deferred to
       the rethink/reflex lanes; this repo is the device POC only.
