@@ -1,7 +1,8 @@
 # Plan 001 — riir-infer-watch: Pack of Pups on-device streaming POC
 
 **Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b DONE (lane A PASS — router exact, MoE block 3.0e-3–8.5e-3 / ρ≥0.99997 on the corrected `out·x` form, both layers; convention correction of record in `.benchmarks/002`); **P3 DONE (`.benchmarks/003`: stream 2.8 tok/s @ 71 MB RSS — no expert residency; prefill 10.3 tok/s @ batch 32; cache 93.3% hits but 0 tok/s gain on m3 — dequant dominates, cache question moves to device; kernel bit-anchored to frozen decode_row_w)**; P4 core-half DONE (device + sim rlibs cross-compile clean at 1.99.0; app shell = the Swift-glue lane, open); P5 open (owner-gated device cell).
-**Claimed:** zed-76170b90@m3, 1797703803, expires 2026-12-21T18:30:00Z
+**Claimed:** zed-8c19dbee@m3, 1797794700, expires 2026-12-21T14:00:00Z
+**Claim renewal (P5 device cell, owner-present run):** zed-8c19dbee@m3, 1797794700, expires 2026-12-21T14:00:00Z — base holder zed-76170b90@m3 lease closed (dead inbox: absent from the m3 live thread roster at steal time; steal mail 01a29418-6c59-7550-a934-d99c746b7c75 sent 2026-12-20, no reply path — dead-inbox proof), owner present and asking for the device cell directly.
 
 Owner ask (2026-12-19): the vendor claims Pack of Pups runs on an Apple Watch Ultra 4 at
 **0.47 tok/s** reading most shared weights from storage — POC it, in this new local repo
