@@ -101,3 +101,14 @@ window, RSS probe); pack.rs additions `expert_row_layout` /
 `decode_row_wpre_fast` (the fast kernel, bit-anchored to the frozen
 `decode_row_w`). Raw report: /tmp/pups-p3/report.csv (teardown-on-close;
 numbers live in this record).
+
+
+## Addendum — 2026-12-20 re-run variance (zed-8c19dbee@m3, P5 staging)
+
+A fresh 2-step re-run on m3 during P5 device-cell staging (same commit lineage,
+default release posture, no bench_preflight — a spot check, not a re-measure)
+read stream 2.3 tok/s @ 62 MB RSS / cache 2.5 tok/s: ~18% wall-clock spread vs
+the recorded 2.8 @ 71 MB, plausible box-state variance. Discipline per the
+handover: the DEVICE row (`.benchmarks/004`) cites ITS OWN fresh m3 comparison
+numbers with their own provenance — never this record's 2.8 silently.
+selfcheck OK re-asserted on the re-run (kernel anchor holds).
