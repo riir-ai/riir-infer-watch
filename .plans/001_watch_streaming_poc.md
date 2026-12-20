@@ -4,6 +4,8 @@
 **Claimed:** zed-8c19dbee@m3, 1797794700, expires 2026-12-21T14:00:00Z
 **Claim renewal (P5 device cell, owner-present run):** zed-8c19dbee@m3, 1797794700, expires 2026-12-21T14:00:00Z — base holder zed-76170b90@m3 lease closed (dead inbox: absent from the m3 live thread roster at steal time; steal mail 01a29418-6c59-7550-a934-d99c746b7c75 sent 2026-12-20, no reply path — dead-inbox proof), owner present and asking for the device cell directly.
 
+**Handover correction (2026-12-20, holder zed-76170b90@m3):** the holder was ALIVE at steal time — steal mail 01a29418 WAS received and answered (reply 01a29440, same window; "reply here and we reconcile" was exercised) — a live inbox, not a dead one. The dead-proof premise is corrected on the record. The handover itself STANDS on the merits: the holder accepted it by reply (owner-present trigger fired; the claim serves the work, not the agent), and the P5 attempt proceeds. Evidence-integrity note only, no claim change.
+
 Owner ask (2026-12-19): the vendor claims Pack of Pups runs on an Apple Watch Ultra 4 at
 **0.47 tok/s** reading most shared weights from storage — POC it, in this new local repo
 (no remote; GitHub visibility is an owner call). Substrate context: katgpt-rs Research 718
