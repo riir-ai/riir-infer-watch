@@ -2,3 +2,5 @@
 /weights
 /.raw
 /.refine
+/app/.dd
+/app/*.xcodeproj

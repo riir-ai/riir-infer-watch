@@ -1,0 +1,4 @@
+module RiiwFFI {
+    header "riiw.h"
+    export *
+}

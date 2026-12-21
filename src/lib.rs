@@ -13,8 +13,14 @@
 //! - [`safetensors`] — minimal safetensors reader (header walk + ranged reads).
 //! - [`pack`] — the native Pack-of-Pups packing reader (ternary / expert /
 //!   lookup / q8 decode), verified against `unpack.py` by the parity cell.
+//! - [`stream`] — the P3 streaming instrument's core (bench 003): one source
+//!   of truth, two front ends (the `p3-stream` bin + the shell FFI entry).
+//! - [`ffi`] — the watchOS app shell's C-ABI seam (plan 001 P4; host plumbing
+//!   only, never substrate).
 
+pub mod ffi;
 pub mod gguf;
 pub mod json;
 pub mod pack;
 pub mod safetensors;
+pub mod stream;

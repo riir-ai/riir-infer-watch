@@ -1,0 +1,31 @@
+# The riir-infer-watch watchOS app shell (plan 001 P4) — XcodeGen spec.
+# The shell is host plumbing per BOUNDARY.md's carve: it calls the Rust
+# static lib's ONE C-ABI entry (riiw_p3_stream_summary) and displays the CSV.
+# The lib is built separately:
+#   rustup run 1.99.0-aarch64-apple-darwin cargo build --release --target aarch64-apple-watchos-sim
+# (the plan's P4 record: watchos rust-std lives at the 1.99.0 pin, not stable)
+name: riiw-shell
+options:
+  bundleIdPrefix: ai.riir
+  deploymentTarget:
+    watchOS: "11.0"
+targets:
+  riiw-shell:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.riir.riiw-shell
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_WKApplicationOnly: YES
+        INFOPLIST_KEY_WKWatchOnly: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ARCHS: arm64
+        ONLY_ACTIVE_ARCH: "YES" 
+        TARGETED_DEVICE_FAMILY: "4"
+        OTHER_LDFLAGS: ["-L$(SRCROOT)/../target/aarch64-apple-watchos-sim/release", "-lriir_infer_watch"]
+        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/include"
+    scheme:
+      testTargets: []
