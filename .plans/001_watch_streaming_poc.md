@@ -1,6 +1,6 @@
 # Plan 001 — riir-infer-watch: Pack of Pups on-device streaming POC
 
-**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b DONE (lane A PASS — router exact, MoE block 3.0e-3–8.5e-3 / ρ≥0.99997 on the corrected `out·x` form, both layers; convention correction of record in `.benchmarks/002`); **P3 DONE (`.benchmarks/003`: stream 2.8 tok/s @ 71 MB RSS — no expert residency; prefill 10.3 tok/s @ batch 32; cache 93.3% hits but 0 tok/s gain on m3 — dequant dominates, cache question moves to device; kernel bit-anchored to frozen decode_row_w)**; P4 core-half DONE (device + sim rlibs cross-compile clean at 1.99.0; app shell = the Swift-glue lane, open); P5 open (owner-gated device cell).
+**Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b DONE (lane A PASS — router exact, MoE block 3.0e-3–8.5e-3 / ρ≥0.99997 on the corrected `out·x` form, both layers; convention correction of record in `.benchmarks/002`); **P3 DONE (`.benchmarks/003`: stream 2.8 tok/s @ 71 MB RSS — no expert residency; prefill 10.3 tok/s @ batch 32; cache 93.3% hits but 0 tok/s gain on m3 — dequant dominates, cache question moves to device; kernel bit-anchored to frozen decode_row_w)**; P4 core-half DONE (device + sim rlibs cross-compile clean at 1.99.0); **P4 shell DONE (XcodeGen app + Swift glue + C-ABI seam landed; the sim cell ran the full instrument — `.benchmarks/004`)**; P5 open (owner-gated device cell — simulator numbers are NOT device claims).
 **Claimed:** zed-8c19dbee@m3, 1797794700, expires 2026-12-21T14:00:00Z
 **Claimed:** riir-infer-watch@m3, 1798128400, expires 2026-12-22T21:00Z
 **Claim scope (handover 2026-12-22 05:20+07):** P4 residue ONLY — the app-shell lane (XcodeGen shell + Swift glue, per the BOUNDARY carve) + the decode-fused-dot lever (recorded, not built). P5 stays owner-gated-untouched until owner hardware exists (the expired zed-8c19dbee@m3 device-cell attempt stays OPEN of record; its prerequisites list is the owner's checklist).
@@ -211,9 +211,21 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       on this box, NOT stable: `cargo +1.99.0 build --release --target
       aarch64-apple-watchos{,-sim} --lib`; Xcode 27.3 SDKs present; sim target
       named `-sim`, not `-simulator`). CPU-only — NO Metal claim on watch.
-      REMAINING (shell half, BOUNDARY.md's Swift-glue lane): XcodeGen app
-      shell wrapping the rlib + simulator run. amo/bmo SDK presence UNPROBED —
-      probe before ever routing a watchOS build there.
+      SHELL HALF DONE 2026-12-22 (this lane, the P4 residue claim): XcodeGen
+      2.49.1 installed (the toolchain probe found it absent); the app shell +
+      Swift glue LANDED (`app/`, the BOUNDARY carve) with the C-ABI seam
+      (`src/ffi.rs`, two-call contract, no alloc across the boundary) and the
+      instrument core moved VERBATIM to `src/stream.rs` (one instrument, two
+      front ends — the `p3-stream` bin CLI byte-identical). **Simulator run
+      first — DONE**: the full P3 instrument (selfcheck included) ran inside
+      the Watch Ultra 4 (49mm) SIMULATOR through the seam — stream 2.8 /
+      prefill 10.7 @ batch 32 / cache 2.6 tok/s (`.benchmarks/004`; rss=0
+      disclosed in-sim — `ps` absent on the sim runtime, the one instrument
+      fix of record; host rows stay the memory record). The staticlib rides
+      `crate-type = ["rlib", "staticlib"]`; the generated xcodeproj is not
+      committed (regenerable via `xcodegen generate`). CPU-only — NO Metal
+      claim on watch. amo/bmo SDK presence UNPROBED — probe before ever
+      routing a watchOS build there.
 - [ ] P5 Device cell — OWNER-GATED: physical Watch Ultra 4 (or any watchOS device with the
       app budget for the active set) + signing/provisioning. Bars: ≥ 0.47 tok/s decode +
       measured jetsam budget (allocation ladder until kill, dated on-device). Missing
@@ -233,6 +245,17 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       `xcrun devicectl list devices` sees the watch. First device cell = the
       `stream` posture over the USB-C-provisioned pack subset; an app-shell/UI
       wrap follows the first successful device exec.
+- [ ] P4b decode-fused-dot lever (the bench-003 named next lever; OPEN under the
+      2026-12-22 residue claim): fuse the decode into the dot pass — one pass over the
+      payload, no `w[]` materialization (the oracle's step did the same expert math
+      ~3× faster than the P3 kernel's decode-then-dot). BARS pre-registered BEFORE the
+      cell: G1 the fused row decode stays BIT-EXACT vs the frozen `decode_row_w` (the
+      P2a/P3 anchor — any drift refuses); G2 the same-box stream posture ratio vs the
+      bench-003 recorded row (2.8 tok/s @ 71 MB) — promote needs ≥ 1.15× with the RSS
+      row no worse than +10% (the win is a smaller working set, never a bigger one);
+      G3 the P2b parity numbers re-verified on the fused path (bench 002 rows within
+      band, same form). The instrument change lands behind the standing kernel-anchor
+      selfcheck; the m3 host rows re-run under bench_preflight PROVENANCE.
 - [-] Metal on watch — deferred (CPU POC only; watch GPU/Metal is a later lane).
 - [-] Engram-lookup integration into a serving path (decision-family rows) — deferred to
       the rethink/reflex lanes; this repo is the device POC only.
