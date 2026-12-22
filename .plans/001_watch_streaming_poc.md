@@ -256,6 +256,16 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       G3 the P2b parity numbers re-verified on the fused path (bench 002 rows within
       band, same form). The instrument change lands behind the standing kernel-anchor
       selfcheck; the m3 host rows re-run under bench_preflight PROVENANCE.
+      **LANDED 2026-12-22 (implementation + G1)**: `decode_row_wpre_fast_fused_dot`
+      (`src/pack.rs`) — the same two-rounding chain per element (`digits*m` → `*signs[k]`
+      → MACs), each column's accumulator seeing the terms in the same ascending-k order;
+      the G1 test (`fused_dot_bit_exact_vs_unfused`, both widths 2048/512 × 8 columns,
+      deterministic payloads) is BIT-EXACT, 23/23 tests green, clippy -D clean. Both
+      `expert_forward` loops wired (gate/up + down; `dot_cols` removed — the fused
+      kernel owns the op). **G2 CELL PENDING-QUIET-WINDOW**: bench_preflight REFUSED
+      twice (load 6.96 / 6.67 vs the gate's ceiling — ambient Zed machinery, sanctioned
+      exempt load); the cell re-runs at the next verified-quiet window (the wake chain
+      carries it); no latency number is claimed from the refused windows.
 - [-] Metal on watch — deferred (CPU POC only; watch GPU/Metal is a later lane).
 - [-] Engram-lookup integration into a serving path (decision-family rows) — deferred to
       the rethink/reflex lanes; this repo is the device POC only.

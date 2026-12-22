@@ -958,6 +958,64 @@ pub fn decode_row_wpre_fast(
     }
 }
 
+/// The P4b fused kernel: decode each STEP_GROUP inline and accumulate the
+/// dot products per column — no `row_w` materialization. The rounding chain
+/// per element is BIT-IDENTICAL to `decode_row_wpre_fast` + `dot_cols`:
+/// `(digits*m)` rounds, `*signs[k]` rounds, each MAC rounds, and each
+/// column's accumulator sees the terms in the same ascending-k order
+/// (groups ascending, elements ascending within a group). Gated by the
+/// plan 001 P4b pre-registration (G1 anchor below; the caller's selfcheck
+/// refuses on any drift).
+#[allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+pub fn decode_row_wpre_fast_fused_dot(
+    trits: &[u8],
+    d0: usize,
+    ratio: &[u8],
+    scales_f16: &[u8],
+    n: usize,
+    levels: &[f32; 4],
+    signs: &[f32],
+    cols: &[&[f32]],
+    out: &mut [f32],
+) {
+    assert_eq!(out.len(), cols.len());
+    for (o, col) in cols.iter().enumerate() {
+        assert_eq!(col.len(), n, "col {o} width");
+    }
+    for slot in out.iter_mut() {
+        *slot = 0.0;
+    }
+    let mut accs = vec![0f32; cols.len()];
+    let groups = n / STEP_GROUP;
+    for g in 0..groups {
+        let mut nnz = 0i32;
+        let mut digits = [0i8; STEP_GROUP];
+        for (t, slot) in digits.iter_mut().enumerate() {
+            let d = tern_digit(trits, d0 + g * STEP_GROUP + t);
+            if d != 0 {
+                nnz += 1;
+            }
+            *slot = d;
+        }
+        let code =
+            ((ratio[g / CODES_PER_RATIO_BYTE] >> (2 * (g % CODES_PER_RATIO_BYTE))) & 3) as usize;
+        let used = (if nnz < 1 { 1.0f32 } else { nnz as f32 }).sqrt();
+        let step = (1.0f32 + levels[code] / used).clamp(0.125, 2.0);
+        let sc = read_f16_le(&scales_f16[(g / 64) * 2..]);
+        let sc = if sc < 1e-8 { 1e-8 } else { sc };
+        let m = sc * step;
+        for t in 0..STEP_GROUP {
+            let k = g * STEP_GROUP + t;
+            // the same two-rounding chain the unfused path stores into row_w
+            let w = digits[t] as f32 * m * signs[k];
+            for (o, col) in cols.iter().enumerate() {
+                accs[o] += w * col[k];
+            }
+        }
+    }
+    out.copy_from_slice(&accs);
+}
+
 /// The optional output buffers for one expert decode.
 #[derive(Default)]
 pub struct ExpertRead<'a> {
@@ -1090,6 +1148,59 @@ pub fn decode_lookup_bytes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// P4b G1: the fused kernel's dot output must be BIT-IDENTICAL to
+    /// decode_row_wpre_fast + a sequential dot, on deterministic pseudo
+    /// payloads of both widths (2048 gate_up / 512 down), 8 columns.
+    #[test]
+    fn fused_dot_bit_exact_vs_unfused() {
+        let levels = [0.0f32, 0.0625, 0.25, 1.0];
+        // deterministic pseudo-random payload (SplitMix64)
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut rnd = move || {
+            seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = seed;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        };
+        for &n in &[2048usize, 512] {
+            let groups = n / STEP_GROUP;
+            let trit_bytes = (n + 4).div_ceil(5);
+            let trits: Vec<u8> = (0..trit_bytes).map(|_| (rnd() & 0xFF) as u8).collect();
+            let ratio_bytes = groups / CODES_PER_RATIO_BYTE;
+            let ratio: Vec<u8> = (0..ratio_bytes).map(|_| (rnd() & 0xFF) as u8).collect();
+            let scale_bytes = (groups / 64) * 2;
+            // f16 scales: 256-entry spread, never below 1e-8
+            let mut scales = Vec::with_capacity(scale_bytes);
+            for _i in 0..scale_bytes / 2 {
+                let bits = 0x3000u16 + ((rnd() % 0x0FFF) as u16);
+                scales.extend_from_slice(&bits.to_le_bytes());
+            }
+            let signs: Vec<f32> = (0..n).map(|_| if rnd() & 1 == 0 { 1.0 } else { -1.0 }).collect();
+            let cols: Vec<Vec<f32>> = (0..8)
+                .map(|c| (0..n).map(|_| ((rnd() >> (c % 8)) & 0xFF) as f32 / 128.0 - 1.0).collect())
+                .collect();
+            let col_refs: Vec<&[f32]> = cols.iter().map(|v| v.as_slice()).collect();
+            let mut out_fused = vec![0f32; 8];
+            decode_row_wpre_fast_fused_dot(
+                &trits, 0, &ratio, &scales, n, &levels, &signs, &col_refs, &mut out_fused,
+            );
+            let mut w = vec![0f32; n];
+            decode_row_wpre_fast(&trits, 0, &ratio, &scales, n, &levels, &signs, &mut w);
+            for (o, col) in col_refs.iter().enumerate() {
+                let mut acc = 0f32;
+                for k in 0..n {
+                    acc += w[k] * col[k];
+                }
+                assert_eq!(
+                    out_fused[o].to_bits(),
+                    acc.to_bits(),
+                    "fused mismatch n={n} col={o}"
+                );
+            }
+        }
+    }
 
     // --- bit conversions ----------------------------------------------------
 

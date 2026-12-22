@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use crate::pack::{
-    bf16_bits, decode_row_wpre_fast, read_f16_le, rotation_scale, tern_digit, wht512,
+    bf16_bits, decode_row_wpre_fast, decode_row_wpre_fast_fused_dot, read_f16_le, rotation_scale, tern_digit, wht512,
     ExpertRowLayout, PackOpen, SpanRead,
 };
 use crate::safetensors::Dtype;
@@ -273,19 +273,21 @@ fn expert_forward(
     // --- gate + up dots (B columns share the dequant pass)
     let mut g = vec![0f32; batch * N_FF];
     let mut u = vec![0f32; batch * N_FF];
-    let mut w = vec![0f32; N_EMBD];
+    let cols: Vec<&[f32]> = cols.to_vec();
     for span in &spans_gu {
         for j in 0..span.rows {
             let (boff, d0) = span.row_offset(j);
             let (rt, sc) = span.ratio_row(j);
-            decode_row_wpre_fast(&span.trits[boff..], d0, rt, sc, span.n, levels, signs2048, &mut w);
             let global = span.first_row + j;
             let local = global - e * GU_ROWS_PE;
             let is_gate = local < N_FF;
             let idx = if is_gate { local } else { local - N_FF };
+            // P4b fused: decode + dot in one pass (bit-exact per the G1 anchor)
             let dst = if is_gate { &mut g } else { &mut u };
             let dst = &mut dst[idx * batch..(idx + 1) * batch];
-            dot_cols(&w, cols, dst);
+            decode_row_wpre_fast_fused_dot(
+                &span.trits[boff..], d0, rt, sc, span.n, levels, signs2048, &cols, dst,
+            );
         }
     }
 
@@ -312,15 +314,16 @@ fn expert_forward(
 
     // --- down rows
     let mut y = vec![0f32; batch * N_EMBD];
-    let mut dw = vec![0f32; N_FF];
+    let act_refs_static: Vec<&[f32]> = act_refs.clone();
     for span in &spans_dn {
         for j in 0..span.rows {
             let (boff, d0) = span.row_offset(j);
             let (rt, sc) = span.ratio_row(j);
-            decode_row_wpre_fast(&span.trits[boff..], d0, rt, sc, span.n, levels, signs512, &mut dw);
             let o = (span.first_row + j) - e * DN_ROWS_PE;
             let dst = &mut y[o * batch..(o + 1) * batch];
-            dot_cols(&dw, &act_refs, dst);
+            decode_row_wpre_fast_fused_dot(
+                &span.trits[boff..], d0, rt, sc, span.n, levels, signs512, &act_refs_static, dst,
+            );
         }
     }
 
@@ -329,18 +332,6 @@ fn expert_forward(
         bytes,
         hits,
         lookups,
-    }
-}
-
-/// One dequant pass, B dot columns fused (the prefill amortization).
-fn dot_cols(w: &[f32], cols: &[&[f32]], out: &mut [f32]) {
-    for (o, o_slot) in out.iter_mut().enumerate() {
-        let col = cols[o];
-        let mut acc = 0f32;
-        for k in 0..w.len() {
-            acc += w[k] * col[k];
-        }
-        *o_slot = acc;
     }
 }
 
