@@ -262,10 +262,16 @@ in_proj_qkv L0, mlp.gate L0, shared_expert.gate_proj L0, self_attn.q_proj L39
       the G1 test (`fused_dot_bit_exact_vs_unfused`, both widths 2048/512 × 8 columns,
       deterministic payloads) is BIT-EXACT, 23/23 tests green, clippy -D clean. Both
       `expert_forward` loops wired (gate/up + down; `dot_cols` removed — the fused
-      kernel owns the op). **G2 CELL PENDING-QUIET-WINDOW**: bench_preflight REFUSED
-      twice (load 6.96 / 6.67 vs the gate's ceiling — ambient Zed machinery, sanctioned
-      exempt load); the cell re-runs at the next verified-quiet window (the wake chain
-      carries it); no latency number is claimed from the refused windows.
+      kernel owns the op). **G2 CELL PARKED-PENDING-WINDOW (of record, 2026-12-23
+      08:30+07)**: bench_preflight REFUSED 4× across 9 h (loads 6.96 / 6.67 / 30.2 /
+      12.9 / 16.0 — the i1339-t3 owned CUDA cell holds the box, then ambient Zed
+      machinery; every refusal's PROVENANCE quoted in the run log, never a number
+      claimed from a refused window). The pre-registered bars stand unchanged; the
+      cell re-runs at the next verified-quiet window (the standing daily 02:30+07
+      check-only wake carries it) — a PASS adjudicates G2 ≥ 1.15× of the 2.8 tok/s
+      stream row + RSS ≤ 78.1 MB and lands `.benchmarks/005`; a continued hostile
+      window keeps the park. The claim expires naturally (2026-12-23T21:00Z); the
+      implementation + G1 remain landed at `d8b8c7c` regardless.
 - [-] Metal on watch — deferred (CPU POC only; watch GPU/Metal is a later lane).
 - [-] Engram-lookup integration into a serving path (decision-family rows) — deferred to
       the rethink/reflex lanes; this repo is the device POC only.
