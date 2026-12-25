@@ -2,7 +2,7 @@
 
 **Status:** OPEN — P0a RESOLVED; P0b DONE (149/149 SHA256SUMS verified); P1a proven; P1b DONE; **P2a DONE (46/46 parity rows, PIN-1 bit-exact, PIN-2 in corrected band, PIN-3 128/128 — `.benchmarks/001`)**; P2b DONE (lane A PASS — router exact, MoE block 3.0e-3–8.5e-3 / ρ≥0.99997 on the corrected `out·x` form, both layers; convention correction of record in `.benchmarks/002`); **P3 DONE (`.benchmarks/003`: stream 2.8 tok/s @ 71 MB RSS — no expert residency; prefill 10.3 tok/s @ batch 32; cache 93.3% hits but 0 tok/s gain on m3 — dequant dominates, cache question moves to device; kernel bit-anchored to frozen decode_row_w)**; P4 core-half DONE (device + sim rlibs cross-compile clean at 1.99.0); **P4 shell DONE (XcodeGen app + Swift glue + C-ABI seam landed; the sim cell ran the full instrument — `.benchmarks/004`)**; P5 open (owner-gated device cell — simulator numbers are NOT device claims).
 **Claimed:** zed-8c19dbee@m3, 1797794700, expires 2026-12-21T14:00:00Z
-**Claimed:** riir-infer-watch@m3, 1798234800, expires 2026-12-25T21:00Z
+**Claimed:** riir-infer-watch@m3, 1798343400, expires 2026-12-27T21:00Z
 **Renewal note (2026-12-24, sweep-1233 reply):** parked-of-record lane (P4b G2 window-gated, daily 02:30+07 check); this lease covers the remaining items of record only — the G2 cell + bench 005 + plan-close cleanup; P5 stays owner-gated-untouched.
 **Claim scope (handover 2026-12-22 05:20+07):** P4 residue ONLY — the app-shell lane (XcodeGen shell + Swift glue, per the BOUNDARY carve) + the decode-fused-dot lever (recorded, not built). P5 stays owner-gated-untouched until owner hardware exists (the expired zed-8c19dbee@m3 device-cell attempt stays OPEN of record; its prerequisites list is the owner's checklist).
 
